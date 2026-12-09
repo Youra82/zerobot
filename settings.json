@@ -47,7 +47,7 @@
         "enabled": true,
         "backtest_lookback_weeks": 4,
         "schedule": {
-            "day_of_week": 3,
+            "day_of_week": 2,
             "hour": 0,
             "minute": 10,
             "interval": {
@@ -74,5 +74,9 @@
         "aktiv": true,
         "zwilling": true,
         "papier_startkapital": 121
+    },
+    "live_vs_backtest_check_settings": {
+        "_info": "UTC-Stunde des taeglichen Live-vs-Backtest-Vergleichs. Je Bot eine eigene Stunde (mbot 5, dnabot 6, zerobot 7, jaegerbot-Selbstcheck 8, stbot 9, ltbbot 10, fibot 11), damit die Vergleiche nie gleichzeitig laufen (2026-12-09).",
+        "send_hour": 7
     }
 }
