@@ -15,6 +15,45 @@ from zerobot.utils.papier_boerse import zwilling_aktiv
 import check_brick_sync
 
 
+def _zwilling_nacheinander(befehle, env_name, log=print, zeitlimit=300):
+    """Papier-Zwilling: run.py je Strategie NACHEINANDER (immer nur ein Prozess, wartet aufs Ende) -- die
+    Zwillingsrunde laeuft versetzt per eigenem Cron (master_runner.py --zwilling) und darf den MiniPC zur
+    Viertelstunden-Spitze der Echtgeld-Laeufe nicht zusaetzlich belasten (OOM 09.12.2026)."""
+    env = dict(os.environ, **{env_name: '1'})
+    for name, cmd in befehle:
+        log(f"[ZWILLING] {name}")
+        try:
+            subprocess.run(cmd, env=env, timeout=zeitlimit)
+        except subprocess.TimeoutExpired:
+            log(f"[ZWILLING] {name}: nach {zeitlimit}s abgebrochen")
+        except Exception as e:
+            log(f"[ZWILLING] {name}: Fehler {e}")
+
+
+def zwilling_main():
+    """Nur der Papier-Zwilling ("echtgeld": {"aktiv": true, "zwilling": true}) -- eigener, versetzter Cron
+    (master_runner.py --zwilling), Strategien nacheinander; eigene Brick-Ketten artifacts/db_zwilling, Waisen aus
+    dem Papierkonto. Kein Optimizer, kein Brick-Sync, kein Tagesabgleich, kein Schluessel."""
+    with open(os.path.join(SCRIPT_DIR, 'settings.json'), 'r') as f:
+        settings = json.load(f)
+    if not zwilling_aktiv(settings):
+        return
+    python_executable = os.path.join(SCRIPT_DIR, '.venv', 'bin', 'python3')
+    bot_runner_script = os.path.join(SCRIPT_DIR, 'src', 'zerobot', 'strategy', 'run.py')
+    live_settings = settings.get('live_trading_settings', {})
+    if live_settings.get('use_auto_optimizer_results', False):
+        f = os.path.join(SCRIPT_DIR, 'artifacts', 'results', 'optimization_results.json')
+        team_list = json.load(open(f)).get('optimal_portfolio', []) if os.path.exists(f) else []
+    else:
+        team_list = live_settings.get('active_strategies', [])
+    zw_list = _add_orphaned_open_positions(list(team_list), SCRIPT_DIR, db='db_zwilling')
+    befehle = []
+    for symbol, timeframe in _strategien(zw_list):
+        befehle.append((f"{symbol} ({timeframe})", [python_executable, bot_runner_script,
+                                                    "--symbol", symbol, "--timeframe", timeframe]))
+    _zwilling_nacheinander(befehle, 'ZEROBOT_ZWILLING')
+
+
 def main():
     settings_file             = os.path.join(SCRIPT_DIR, 'settings.json')
     optimization_results_file = os.path.join(SCRIPT_DIR, 'artifacts', 'results', 'optimization_results.json')
@@ -97,13 +136,7 @@ def main():
         print("=======================================================")
 
         _starte_runden(strategy_list, python_executable, bot_runner_script, zwilling=False)
-
-        # Papier-Zwilling ("echtgeld": {"aktiv": true, "zwilling": true}): dieselben Strategien im Papierkonto
-        # artifacts/papier -- eigene Brick-Ketten (artifacts/db_zwilling), Logs *_zwilling.log, kein Telegram
-        if zwilling_aktiv(settings):
-            print("\n--- Papier-Zwilling ---")
-            zw_list = _add_orphaned_open_positions(list(team_list), SCRIPT_DIR, db='db_zwilling')
-            _starte_runden(zw_list, python_executable, bot_runner_script, zwilling=True)
+        # Papier-Zwilling: NICHT hier, sondern versetzt per eigenem Cron (master_runner.py --zwilling)
 
     except FileNotFoundError as e:
         print(f"Fehler: Datei nicht gefunden: {e}")
@@ -111,9 +144,9 @@ def main():
         print(f"Unerwarteter Fehler: {e}")
 
 
-def _starte_runden(strategy_list, python_executable, bot_runner_script, zwilling=False):
-        """Startet run.py je Strategie im Hintergrund (Echtgeld oder Papier-Zwilling per ZEROBOT_ZWILLING)."""
-        env = dict(os.environ, ZEROBOT_ZWILLING='1' if zwilling else '0')
+def _strategien(strategy_list):
+        """(Symbol, Timeframe) je aktiver Strategie (Dict aus settings.json oder Config-Dateiname)."""
+        out = []
         for strategy_info in strategy_list:
             if isinstance(strategy_info, dict):
                 if not strategy_info.get("active", True):
@@ -134,9 +167,15 @@ def _starte_runden(strategy_list, python_executable, bot_runner_script, zwilling
             else:
                 continue
 
-            if not symbol or not timeframe:
-                continue
+            if symbol and timeframe:
+                out.append((symbol, timeframe))
+        return out
 
+
+def _starte_runden(strategy_list, python_executable, bot_runner_script, zwilling=False):
+        """Startet run.py je Strategie im Hintergrund (Echtgeld; ZEROBOT_ZWILLING=0)."""
+        env = dict(os.environ, ZEROBOT_ZWILLING='1' if zwilling else '0')
+        for symbol, timeframe in _strategien(strategy_list):
             print(f"\n--- Starte {'[ZWILLING] ' if zwilling else ''}Bot für: {symbol} ({timeframe}) ---")
             command = [python_executable, bot_runner_script,
                        "--symbol", symbol, "--timeframe", timeframe]
@@ -162,4 +201,7 @@ def _record_team(strategy_list):
 
 
 if __name__ == "__main__":
-    main()
+    if '--zwilling' in sys.argv:
+        zwilling_main()
+    else:
+        main()
