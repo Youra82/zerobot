@@ -4,38 +4,38 @@
         "use_auto_optimizer_results": false,
         "active_strategies": [
             {
-                "symbol": "QNT/USDT:USDT",
+                "symbol": "ONE/USDT:USDT",
+                "timeframe": "4h",
+                "active": true
+            },
+            {
+                "symbol": "BTC/USDT:USDT",
                 "timeframe": "6h",
                 "active": true
             },
             {
-                "symbol": "NEAR/USDT:USDT",
-                "timeframe": "1h",
+                "symbol": "HBAR/USDT:USDT",
+                "timeframe": "6h",
                 "active": true
             },
             {
-                "symbol": "LINK/USDT:USDT",
-                "timeframe": "2h",
+                "symbol": "BNB/USDT:USDT",
+                "timeframe": "6h",
                 "active": true
             },
             {
-                "symbol": "SEI/USDT:USDT",
-                "timeframe": "2h",
-                "active": true
-            },
-            {
-                "symbol": "FIL/USDT:USDT",
-                "timeframe": "1h",
-                "active": true
-            },
-            {
-                "symbol": "AAVE/USDT:USDT",
-                "timeframe": "2h",
+                "symbol": "ETH/USDT:USDT",
+                "timeframe": "6h",
                 "active": true
             },
             {
                 "symbol": "UNI/USDT:USDT",
-                "timeframe": "1h",
+                "timeframe": "2h",
+                "active": true
+            },
+            {
+                "symbol": "AAVE/USDT:USDT",
+                "timeframe": "6h",
                 "active": true
             }
         ]
@@ -47,9 +47,9 @@
         "enabled": true,
         "backtest_lookback_weeks": 4,
         "schedule": {
-            "day_of_week": 6,
-            "hour": 15,
-            "minute": 0,
+            "day_of_week": 3,
+            "hour": 0,
+            "minute": 10,
             "interval": {
                 "value": 7,
                 "unit": "days"
@@ -69,5 +69,10 @@
         "short_mode": "f1f2",
         "short_btc_sma": 50,
         "short_coin_sma": 100
+    },
+    "echtgeld": {
+        "aktiv": true,
+        "zwilling": true,
+        "papier_startkapital": 121
     }
 }

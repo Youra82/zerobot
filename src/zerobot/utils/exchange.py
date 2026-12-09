@@ -464,3 +464,125 @@ class Exchange:
 
     def cleanup_all_open_orders(self, symbol):
         return self.cancel_all_orders_for_symbol(symbol)
+
+
+class PapierExchange(Exchange):
+    """Papier-Zwilling (settings.json "echtgeld": {"aktiv": true, "zwilling": true}): gleiche Schnittstelle wie
+    Exchange, Kerzen/Kurse/Maerkte oeffentlich von Bitget, Buchung in artifacts/papier (utils/papier_boerse.py:
+    Konto + Orderbuch, SL wie an der Boerse, abgerechnet ueber 1m-Kerzen). Es geht nie eine Order an Bitget --
+    kein Schluessel noetig."""
+    papier = True
+
+    def __init__(self, ordner, start):
+        super().__init__({})
+        from zerobot.utils.papier_boerse import PapierBoerse
+        self.boerse = PapierBoerse(ordner, start, self.exchange)
+
+    def _menge(self, symbol, amount):
+        return float(self.exchange.amount_to_precision(symbol, amount))
+
+    def _preis(self, symbol, price):
+        return float(self.exchange.price_to_precision(symbol, price))
+
+    def set_margin_mode(self, symbol, mode='isolated'):
+        return True
+
+    def set_leverage(self, symbol, level=10):
+        self.boerse.setze_hebel(symbol, level)
+        return True
+
+    def create_market_order(self, symbol, side, amount, params={}):
+        if not self.markets:
+            return None
+        reduce = bool(params.get('reduceOnly')) or params.get('tradeSide') == 'close'
+        try:
+            menge = self._menge(symbol, amount)
+            if menge <= 0:
+                return None
+            x = self.boerse.market(symbol, side, menge, reduce=reduce)
+            logger.info(f"PAPIER Market: {side} {menge} {symbol} @ {x['fill_px']:.6g} reduce={reduce}")
+            return self.boerse.ccxt_order(x)
+        except ValueError as e:
+            if 'Guthaben' in str(e):
+                raise ccxt.InsufficientFunds(str(e))
+            logger.error(f"PAPIER Market Order ({symbol}): {e}")
+            return None
+
+    def place_trigger_market_order(self, symbol, side, amount, trigger_price, params={}):
+        if not self.markets:
+            return None
+        try:
+            x = self.boerse.trigger(symbol, side, self._menge(symbol, amount), self._preis(symbol, trigger_price),
+                                    reduce=bool(params.get('reduceOnly', False)))
+            return self.boerse.ccxt_order(x)
+        except ValueError as e:
+            logger.error(f"PAPIER Trigger Order: {e}")
+            return None
+
+    def place_sl_trigger_order(self, symbol, side, amount, trigger_price, hold_side):
+        """Positions-SL (wie pos_loss): Antwort im Format der Bitget-API."""
+        if not self.markets:
+            return None
+        try:
+            x = self.boerse.trigger(symbol, side, self._menge(symbol, amount), self._preis(symbol, trigger_price),
+                                    reduce=True, pos_side=hold_side, plan='pos_loss')
+            logger.info(f"PAPIER SL ({hold_side}): {side} @ {x['trigger']}")
+            return {'code': '00000', 'msg': 'success', 'data': {'orderId': x['id']}}
+        except ValueError as e:
+            logger.error(f"PAPIER SL Trigger Order fehlgeschlagen ({symbol}): {e}")
+            return None
+
+    def place_trailing_stop_order(self, symbol, side, amount, activation_price, callback_rate_decimal, params={}):
+        if not self.markets:
+            return None
+        try:
+            x = self.boerse.trailing(symbol, side, self._menge(symbol, amount), self._preis(symbol, activation_price),
+                                     float(callback_rate_decimal))
+            return self.boerse.ccxt_order(x)
+        except ValueError as e:
+            logger.error(f"PAPIER Trailing Stop: {e}")
+            return None
+
+    def fetch_open_positions(self, symbol):
+        out = []
+        for p in self.boerse.positionen(symbol):
+            try:
+                kurs = self.boerse.kurs(symbol)
+            except Exception:
+                kurs = None
+            out.append(self.boerse.ccxt_position(p, kurs))
+        return out
+
+    def fetch_funding_fees(self, symbol, since_ms):
+        """Gebuchtes Papier-Funding fuer symbol seit since_ms (positiv = gutgeschrieben)."""
+        with self.boerse.tx():
+            self.boerse.abrechnen(symbol)
+            s = self.boerse.s
+            offen = sum(p.get('funding', 0.0) for p in s['positions']
+                        if p['symbol'] == symbol and p['opened_ms'] >= since_ms - 60_000)
+            zu = sum(c.get('funding', 0.0) for c in s['closed']
+                     if c['symbol'] == symbol and c['opened_ms'] >= since_ms - 60_000)
+            return float(offen + zu)
+
+    def fetch_open_trigger_orders(self, symbol):
+        out = []
+        for x in self.boerse.offene_orders(symbol):
+            if x['typ'] in ('trigger', 'trigger_limit', 'trailing'):
+                o = self.boerse.ccxt_order(x)
+                o['info']['planType'] = x.get('plan') or o['info']['planType']
+                out.append(o)
+        return out
+
+    def fetch_balance_usdt(self):
+        return self.boerse.frei()
+
+    def cancel_all_orders_for_symbol(self, symbol):
+        return self.boerse.stornieren_alle(symbol)
+
+    def flash_close_position(self, symbol):
+        n = self.boerse.schliessen(symbol)
+        logger.info(f"PAPIER Flash-Close {symbol}: {n} Position(en)")
+        return {'code': '00000', 'msg': 'success', 'data': {'successList': [symbol] * n}}
+
+    def cleanup_all_open_orders(self, symbol):
+        return self.cancel_all_orders_for_symbol(symbol)

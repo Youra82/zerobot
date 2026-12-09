@@ -17,7 +17,7 @@ def parse_symbol_timeframe(prefix):
     return symbol_part.replace('-', '/', 1), timeframe
 
 
-def add_orphaned_open_positions(strategy_list, script_dir):
+def add_orphaned_open_positions(strategy_list, script_dir, db='db'):
     """
     Ergaenzt strategy_list um Symbol/Timeframe-Kombinationen, die laut trade_lock.json
     noch eine offene Position halten, aber aus active_strategies/optimal_portfolio
@@ -26,7 +26,7 @@ def add_orphaned_open_positions(strategy_list, script_dir):
     komplett unbeaufsichtigt weiter (kein Brick-Reversal-Check, keine SL-Fired-Meldung),
     bis sie zufaellig wieder ins Portfolio rotiert oder die fixe SL-Order feuert.
     """
-    trade_lock_path = os.path.join(script_dir, 'artifacts', 'db', 'trade_lock.json')
+    trade_lock_path = os.path.join(script_dir, 'artifacts', db, 'trade_lock.json')   # db_zwilling: Papier-Zwilling
     if not os.path.exists(trade_lock_path):
         return strategy_list
 

@@ -19,3 +19,7 @@ docs/
 artifacts/db/team_history.jsonl
 artifacts/db/reports/
 artifacts/db/.last_live_vs_backtest_check
+
+# Papier-Zwilling (Kontrolle zum Echtgeld)
+artifacts/papier/
+artifacts/db_zwilling/

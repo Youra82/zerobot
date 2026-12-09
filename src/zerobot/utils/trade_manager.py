@@ -19,7 +19,11 @@ from zerobot.utils.timeframe_utils import determine_htf
 
 PROJECT_ROOT    = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..'))
 ARTIFACTS_PATH  = os.path.join(PROJECT_ROOT, 'artifacts')
-DB_PATH         = os.path.join(ARTIFACTS_PATH, 'db')
+# Papier-Zwilling (ZEROBOT_ZWILLING=1, vom master_runner gesetzt): eigene Brick-Ketten + trade_lock in
+# artifacts/db_zwilling -- die Echtgeld-Ketten werden nie angefasst (sonst wuerde einer dem anderen
+# die neuen Kerzen 'wegverarbeiten').
+ZWILLING        = os.environ.get('ZEROBOT_ZWILLING') == '1'
+DB_PATH         = os.path.join(ARTIFACTS_PATH, 'db_zwilling' if ZWILLING else 'db')
 TRADE_LOCK_FILE = os.path.join(DB_PATH, 'trade_lock.json')
 
 

@@ -11,6 +11,7 @@ sys.path.append(os.path.join(PROJECT_ROOT, 'src'))
 
 from zerobot.utils.exchange import Exchange
 from zerobot.utils.strategy_list import add_orphaned_open_positions as _add_orphaned_open_positions
+from zerobot.utils.papier_boerse import zwilling_aktiv
 import check_brick_sync
 
 
@@ -71,6 +72,7 @@ def main():
             strategy_list = live_settings.get('active_strategies', [])
 
         _record_team(strategy_list)  # ohne verwaiste Positionen: die gehoeren nicht zum Team
+        team_list     = list(strategy_list)
         strategy_list = _add_orphaned_open_positions(list(strategy_list), SCRIPT_DIR)
 
         if not strategy_list:
@@ -94,6 +96,24 @@ def main():
 
         print("=======================================================")
 
+        _starte_runden(strategy_list, python_executable, bot_runner_script, zwilling=False)
+
+        # Papier-Zwilling ("echtgeld": {"aktiv": true, "zwilling": true}): dieselben Strategien im Papierkonto
+        # artifacts/papier -- eigene Brick-Ketten (artifacts/db_zwilling), Logs *_zwilling.log, kein Telegram
+        if zwilling_aktiv(settings):
+            print("\n--- Papier-Zwilling ---")
+            zw_list = _add_orphaned_open_positions(list(team_list), SCRIPT_DIR, db='db_zwilling')
+            _starte_runden(zw_list, python_executable, bot_runner_script, zwilling=True)
+
+    except FileNotFoundError as e:
+        print(f"Fehler: Datei nicht gefunden: {e}")
+    except Exception as e:
+        print(f"Unerwarteter Fehler: {e}")
+
+
+def _starte_runden(strategy_list, python_executable, bot_runner_script, zwilling=False):
+        """Startet run.py je Strategie im Hintergrund (Echtgeld oder Papier-Zwilling per ZEROBOT_ZWILLING)."""
+        env = dict(os.environ, ZEROBOT_ZWILLING='1' if zwilling else '0')
         for strategy_info in strategy_list:
             if isinstance(strategy_info, dict):
                 if not strategy_info.get("active", True):
@@ -117,16 +137,11 @@ def main():
             if not symbol or not timeframe:
                 continue
 
-            print(f"\n--- Starte Bot für: {symbol} ({timeframe}) ---")
+            print(f"\n--- Starte {'[ZWILLING] ' if zwilling else ''}Bot für: {symbol} ({timeframe}) ---")
             command = [python_executable, bot_runner_script,
                        "--symbol", symbol, "--timeframe", timeframe]
-            subprocess.Popen(command)
+            subprocess.Popen(command, env=env)
             time.sleep(2)
-
-    except FileNotFoundError as e:
-        print(f"Fehler: Datei nicht gefunden: {e}")
-    except Exception as e:
-        print(f"Unerwarteter Fehler: {e}")
 
 
 def _record_team(strategy_list):

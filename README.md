@@ -25,6 +25,7 @@ Keine willkürlichen Signale — alle Parameter werden via Optuna statistisch op
 - [Architektur](#architektur)
 - [Wie das System funktioniert](#wie-das-system-funktioniert)
 - [Konfiguration](#konfiguration)
+- [Papier-Zwilling](#papier-zwilling)
 - [Installation](#installation)
 - [Workflow](#workflow)
 - [Analysen](#analysen)
@@ -466,6 +467,30 @@ Die Trend-Regel ist **eine** Funktion (`src/zerobot/strategy/regime_filter.py`),
 > **Nach einer Änderung an `regime_filter`** passen die Configs nicht mehr zur Regel: `./run_pipeline.sh` neu laufen lassen. Der alte Schlüssel `short_below` (Variante S4, nur am 06.10.2026 im Repo) wird ignoriert.
 
 <p align="right"><a href="#inhaltsverzeichnis">⬆ Inhaltsverzeichnis</a></p>
+
+---
+
+## Papier-Zwilling
+
+zerobot handelt mit Echtgeld. Auf Wunsch laufen dieselben Strategien zusätzlich als **Papier-Zwilling**. So lässt
+sich jederzeit vergleichen, was die Strategie ohne die Eigenheiten des echten Kontos gemacht hätte.
+
+```json
+"echtgeld": {"aktiv": true, "zwilling": true, "papier_startkapital": 121}
+```
+
+- Der `master_runner.py` startet neben der Echtgeld-Runde eine zweite Runde mit `ZEROBOT_ZWILLING=1`.
+- Diese Runde bucht im Papierkonto `artifacts/papier/` (`konto.json` + `orders.json`, Kern `utils/papier_boerse.py`):
+  - Market-Einstieg, SL-Trigger und Trailing-Stopp
+  - Spread 0,05 %, Taker 0,06 %, Maker 0,02 %, echte Funding-Sätze, Liquidation
+  - Abrechnung über 1m-Kerzen; Orders gelten ab der nächsten vollen Minute
+  - Dateisperre, weil die Strategie-Prozesse parallel laufen
+- Der Zwilling hat eigene Renko-Ketten und Sperrdatei in `artifacts/db_zwilling/` und eigene Logs `logs/zerobot_*_zwilling.log`.
+- Die Echtgeld-Ketten in `artifacts/db/` liest und schreibt der Zwilling nie; der Ketten-Abgleich (`check_brick_sync`) und der Tagesbericht laufen nur für Echtgeld.
+- Er schickt **keine Telegram-Nachrichten** und **keine Orders**. Er braucht keinen Schlüssel, weil Kurse und
+  Märkte öffentlich von Bitget kommen.
+- Fehlt `zwilling` oder steht es auf `false`, läuft zerobot wie bisher nur mit Echtgeld.
+- Das Cockpit erkennt den Zwilling über `cockpit.json` und zeigt ihn als **zerobot-zwilling**.
 
 ---
 
