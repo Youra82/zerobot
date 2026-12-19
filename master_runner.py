@@ -84,10 +84,6 @@ def zwilling_main():
         settings = json.load(f)
     if not zwilling_aktiv(settings):
         return
-    opt = _optimierung_laeuft()
-    if opt:
-        print(f"[ZWILLING] Optimierung von {opt} laeuft -- Zwillingsrunde ausgesetzt", flush=True)
-        return
     python_executable = os.path.join(SCRIPT_DIR, '.venv', 'bin', 'python3')
     bot_runner_script = os.path.join(SCRIPT_DIR, 'src', 'zerobot', 'strategy', 'run.py')
     live_settings = settings.get('live_trading_settings', {})
@@ -99,9 +95,20 @@ def zwilling_main():
     zw_list = _add_orphaned_open_positions(list(team_list), SCRIPT_DIR, db='db_zwilling')
     befehle = []
     for symbol, timeframe in _strategien(zw_list):
-        befehle.append((f"{symbol} ({timeframe})", [python_executable, bot_runner_script,
-                                                    "--symbol", symbol, "--timeframe", timeframe]))
-    _zwilling_nacheinander(befehle, 'ZEROBOT_ZWILLING')
+        befehle.append((f"{symbol} ({timeframe})", timeframe, [python_executable, bot_runner_script,
+                                                               "--symbol", symbol, "--timeframe", timeframe]))
+    opt = _optimierung_laeuft()
+    if opt:
+        # Waehrend einer Optimierung nur Strategien mit frischem Kerzenschluss (30 min: zerobot wertet sonst nur die
+        # letzte Kerze verspaetet aus; die :22-Runde ist die zweite Chance, falls die Kette um :07 laenger braucht)
+        from zwilling_takt import waehrend_optimierung
+        befehle = waehrend_optimierung(befehle, 30)
+        if not befehle:
+            print(f"[ZWILLING] Optimierung von {opt} laeuft -- Zwillingsrunde ausgesetzt", flush=True)
+            return
+        print(f"[ZWILLING] Optimierung von {opt} laeuft -- nur {len(befehle)} Strategie(n) mit frischem "
+              f"Kerzenschluss", flush=True)
+    _zwilling_nacheinander([(n, c) for n, _tf, c in befehle], 'ZEROBOT_ZWILLING')
 
 
 def main():
